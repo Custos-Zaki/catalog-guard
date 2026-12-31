@@ -594,10 +594,10 @@
 
       <div class="wb-inputs">
         <div class="dropzone" id="incomingZone">
-          <input type="file" id="incomingInput" accept=".csv,.tsv,.txt" />
+          <input type="file" id="incomingInput" accept=".csv,.tsv,.txt,.xlsx,.xls" />
           <span class="dz-label">Step 1 · Required</span>
           <span class="dz-title">Drop incoming supplier or edited CSV</span>
-          <span class="dz-meta" id="incomingMeta">Supports comma, semicolon (;), tab, pipe, UTF-8 / BOM / Windows-1252</span>
+          <span class="dz-meta" id="incomingMeta">Free check &amp; 50-row download for CSV/TSV · .xlsx supported via $19 rescue</span>
         </div>
         <div class="dropzone" id="backupZone">
           <input type="file" id="backupInput" accept=".csv,.tsv,.txt" />
@@ -738,14 +738,14 @@
 
     <section class="rescue-band" id="rescue">
       <div>
-        <h2>Need help with a messy 10k+ row file or custom supplier format?</h2>
+        <h2>Need the full repaired file (50+ rows), .xlsx Excel, or custom mapping?</h2>
         <p>
-          The browser workbench is free to use. If you have a tangled multi-sheet <code>.xlsx</code>, recurring weekly supplier feed, or want a human-verified repair with a full diff log, send one anonymized sample file. Flat <strong>$19 one-time per batch</strong> after you approve the free diagnostic check — no subscription or store login required.
+          Diagnostics and the first <strong>50 cleaned rows</strong> are free in your browser. For full catalogs up to <strong>15,000 rows</strong>, multi-sheet <code>.xlsx</code> files, variant-safe splits, and a human-verified diff log, book a flat <strong>$19 one-time rescue</strong> — no subscription and no store login required.
         </p>
       </div>
       <div class="rescue-actions">
-        <a class="btn btn-primary" href="mailto:custos.quant@gmail.com?subject=CatalogGuard%20CSV%20Diagnostic%20Request">Email an anonymized sample</a>
-        <span class="rescue-note">custos.quant@gmail.com · zero store access needed</span>
+        <a class="btn btn-primary" href="https://whop.com/custos-tools/catalog-guard" target="_blank" rel="noopener">Order full rescue — $19 (Whop)</a>
+        <span class="rescue-note">After checkout, email anonymized file to <a href="mailto:custos.quant@gmail.com?subject=CatalogGuard%20%2419%20Rescue%20File">custos.quant@gmail.com</a></span>
       </div>
     </section>
   </main>
@@ -1274,24 +1274,38 @@
           ? `Review required: ${crit} critical issue(s) flagged before import.`
           : `Ready to download — 0 critical issues detected.`;
 
-        // Download buttons
+        // Download buttons (free up to 50 rows; full file >50 rows links to Whop $19 checkout)
+        const FREE_ROW_LIMIT = 50;
+        const WHOP_URL = "https://whop.com/custos-tools/catalog-guard";
         els.downloadButtons.innerHTML = "";
         const stem = r.inputName.replace(/\.[^.]+$/, "");
-        r.chunks.forEach((ch, idx) => {
+        if (r.rowsOut <= FREE_ROW_LIMIT) {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn btn-primary";
-          btn.textContent = r.chunks.length === 1
-            ? "Download clean CSV"
-            : `Download part ${idx + 1} (${ch.length} rows)`;
+          btn.textContent = `Download clean CSV (${r.rowsOut} rows)`;
           btn.addEventListener("click", () => {
-            const name = r.chunks.length === 1
-              ? `${stem}_clean.csv`
-              : `${stem}_clean_part${String(idx + 1).padStart(2, "0")}.csv`;
-            triggerDownload(name, toCsvString(r.headers, ch), "text/csv;charset=utf-8");
+            triggerDownload(`${stem}_clean.csv`, toCsvString(r.headers, r.records), "text/csv;charset=utf-8");
           });
           els.downloadButtons.appendChild(btn);
-        });
+        } else {
+          const unlock = document.createElement("a");
+          unlock.href = WHOP_URL;
+          unlock.target = "_blank";
+          unlock.rel = "noopener";
+          unlock.className = "btn btn-primary";
+          unlock.textContent = `Unlock full ${r.rowsOut.toLocaleString()} rows — $19`;
+          els.downloadButtons.appendChild(unlock);
+
+          const prevBtn = document.createElement("button");
+          prevBtn.type = "button";
+          prevBtn.className = "btn btn-outline";
+          prevBtn.textContent = `Free preview (${FREE_ROW_LIMIT} rows)`;
+          prevBtn.addEventListener("click", () => {
+            triggerDownload(`${stem}_preview_50rows.csv`, toCsvString(r.headers, r.records.slice(0, FREE_ROW_LIMIT)), "text/csv;charset=utf-8");
+          });
+          els.downloadButtons.appendChild(prevBtn);
+        }
         const jBtn = document.createElement("button");
         jBtn.type = "button";
         jBtn.className = "btn btn-outline";
@@ -1363,6 +1377,12 @@
       function attachFileZone(zone, input, metaEl, key) {
         const handleFile = async (file) => {
           if (!file) return;
+          if (/\.xlsx?$/i.test(file.name)) {
+            metaEl.textContent = `${file.name} — Excel (.xlsx) requires the $19 rescue (runs via Python engine).`;
+            metaEl.classList.add("loaded");
+            els.statusLine.innerHTML = `Excel file detected — <a href="https://whop.com/custos-tools/catalog-guard" target="_blank" rel="noopener">order full .xlsx repair on Whop ($19)</a>, then email your anonymized file to custos.quant@gmail.com.`;
+            return;
+          }
           const buf = await file.arrayBuffer();
           const { text, encoding } = decodeBytes(buf);
           state[key] = { name: file.name, text, encoding };
@@ -1441,7 +1461,7 @@
         state.report = null;
         els.incomingInput.value = "";
         els.backupInput.value = "";
-        els.incomingMeta.textContent = "Supports comma, semicolon (;), tab, pipe, UTF-8 / BOM / Windows-1252";
+        els.incomingMeta.textContent = "Free check &amp; 50-row download for CSV/TSV · .xlsx supported via $19 rescue";
         els.incomingMeta.classList.remove("loaded");
         els.backupMeta.textContent = "Flags wiped descriptions, >50% price drops & WooCommerce duplicate risk";
         els.backupMeta.classList.remove("loaded");
