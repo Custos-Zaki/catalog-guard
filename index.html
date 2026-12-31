@@ -3,253 +3,1477 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CatalogGuard — Stop Broken Shopify &amp; WooCommerce CSV Imports</title>
+  <title>CatalogGuard — Shopify &amp; WooCommerce CSV Repair &amp; Diff Guard</title>
+  <meta name="description" content="Repair messy Shopify and WooCommerce supplier CSV files locally in your browser. Auto-fix delimiters, map shifted columns, catch silent description wipes against backups, and split large catalogs without breaking variants." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='4' fill='%23f6f5f1' stroke='%23171714' stroke-width='2.5'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='13' font-weight='700' text-anchor='middle' fill='%23171714'%3ECG%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b1020;
-      --surface: #131a2f;
-      --border: #273255;
-      --text: #eef2ff;
-      --muted: #9aa7c7;
-      --accent: #38bdf8;
-      --accent-2: #22c55e;
-      --danger: #f87171;
+      --paper: #f6f5f1;
+      --surface: #ffffff;
+      --surface-muted: #f0eee8;
+      --border: #dcd9cf;
+      --border-strong: #c5c1b4;
+      --ink: #171714;
+      --ink-secondary: #53524b;
+      --ink-muted: #76746a;
+      --accent: #0f5c4d;
+      --accent-hover: #0b473c;
+      --accent-soft: #e6f2ef;
+      --crit: #b42318;
+      --crit-soft: #fef1f0;
+      --warn: #8a5a00;
+      --warn-soft: #fdf6e6;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius: 6px;
     }
-    * { box-sizing: border-box; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
     body {
       margin: 0;
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
+      font-family: var(--font-sans);
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.5;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
-    header {
-      padding: 24px 0;
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 16px;
+      height: 58px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border: 1.5px solid var(--ink);
+      border-radius: 3px;
+      display: inline-grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--paper);
+    }
+    .privacy-note {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--ink-secondary); }
+    .nav-links a:hover { color: var(--ink); text-decoration: none; }
+
+    /* Intro */
+    .intro {
+      padding: 36px 0 24px;
+      max-width: 720px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 3.4vw, 34px);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 700;
+    }
+    .intro p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 15.5px;
+    }
+
+    /* Workbench */
+    .workbench {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 1px 2px rgba(23, 23, 20, 0.04);
+      overflow: hidden;
+    }
+    .wb-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: #faf9f6;
+    }
+    .wb-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      padding: 6px 14px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .segmented button + button {
+      border-left: 1px solid var(--border);
+    }
+    .segmented button[aria-pressed="true"] {
+      background: var(--ink);
+      color: #ffffff;
+    }
+    .field-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .field-inline select {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 5px 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .wb-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       border-bottom: 1px solid var(--border);
     }
-    .brand { font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
-    .brand span { color: var(--accent); }
-    .badge {
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.12);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-    }
-    .hero { padding: 68px 0 48px; text-align: center; }
-    h1 {
-      font-size: clamp(2rem, 4.2vw, 3.1rem);
-      line-height: 1.12;
-      margin: 18px auto 16px;
-      max-width: 820px;
-      letter-spacing: -0.03em;
-    }
-    .hero p {
-      color: var(--muted);
-      font-size: 1.1rem;
-      max-width: 680px;
-      margin: 0 auto 30px;
-    }
-    .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
-    .btn {
-      display: inline-block;
-      padding: 13px 26px;
-      border-radius: 10px;
-      font-weight: 700;
-      text-decoration: none;
-      font-size: 0.96rem;
-    }
-    .btn-primary { background: var(--accent); color: #061224; }
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      margin: 26px 0 54px;
-    }
-    .stat-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+    .dropzone {
+      position: relative;
       padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .dropzone + .dropzone {
+      border-left: 1px solid var(--border);
+    }
+    .dropzone:hover, .dropzone.dragover {
+      background: #f5f9f7;
+    }
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .dz-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+    .dz-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .dz-meta {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .dz-meta.loaded {
+      font-family: var(--font-mono);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .wb-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .btn {
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn:hover { text-decoration: none; }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .btn-outline:hover { background: var(--surface-muted); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 8px 10px;
+      font-weight: 500;
+    }
+    .btn-ghost:hover { color: var(--ink); background: var(--surface-muted); }
+
+    /* Results */
+    .results-empty {
+      padding: 36px 20px;
       text-align: center;
+      color: var(--ink-muted);
+      font-size: 13.5px;
     }
-    .stat-val { font-size: 1.85rem; font-weight: 800; color: var(--accent); }
-    .stat-lbl { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
-    section { padding: 36px 0; }
-    h2 { font-size: 1.65rem; margin-bottom: 10px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); margin-bottom: 24px; }
-    .grid-2 {
+    .results-panel { display: none; }
+    .results-panel.visible { display: block; }
+
+    .metrics-strip {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(5, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: #faf9f6;
     }
-    .card {
+    .metric {
+      padding: 14px 18px;
+      border-right: 1px solid var(--border);
+    }
+    .metric:last-child { border-right: 0; }
+    .metric-k {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .metric-v {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .metric-v.crit { color: var(--crit); }
+    .metric-v.warn { color: var(--warn); }
+    .metric-v.ok { color: var(--accent); }
+
+    .download-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .download-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .detected-line {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .sub-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 20px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-row {
+      display: flex;
+      gap: 18px;
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      padding: 0 0 10px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
+    }
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      padding-bottom: 8px;
+    }
+    .filter-chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .filter-chip.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    .table-scroll {
+      max-height: 360px;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #faf9f6;
+      text-align: left;
+      padding: 9px 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 9px 16px;
+      border-bottom: 1px solid #eeece4;
+      vertical-align: top;
+      color: var(--ink);
+    }
+    tbody tr:last-child td { border-bottom: 0; }
+    .mono { font-family: var(--font-mono); font-size: 12px; }
+    .sev {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
+    }
+    .sev-CRITICAL { background: var(--crit-soft); color: var(--crit); }
+    .sev-WARNING { background: var(--warn-soft); color: var(--warn); }
+    .sev-FIXED { background: var(--accent-soft); color: var(--accent); }
+
+    .map-grid {
+      padding: 16px 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 8px 18px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .map-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid #eeece4;
+    }
+    .map-src { color: var(--ink-muted); }
+    .map-dst { color: var(--accent); font-weight: 600; }
+
+    /* Editorial Sections */
+    .section {
+      padding: 48px 0 0;
+    }
+    .section h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+    .section-lead {
+      margin: 0 0 18px;
+      color: var(--ink-secondary);
+      max-width: 680px;
+    }
+    .ledger {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px;
+      border-radius: var(--radius);
+      overflow: hidden;
     }
-    .card.before { border-left: 4px solid var(--danger); }
-    .card.after { border-left: 4px solid var(--accent-2); }
-    .card h3 { margin: 0 0 12px; font-size: 1.05rem; }
-    .card.before h3 { color: var(--danger); }
-    .card.after h3 { color: var(--accent-2); }
-    pre {
-      background: #090d1a;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
+    .ledger td strong { font-weight: 600; }
+    .cli-block {
+      background: #1b1b18;
+      color: #f3f2ed;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 16px 20px;
+      border-radius: var(--radius);
       overflow-x: auto;
-      font-size: 0.82rem;
-      line-height: 1.5;
-      color: #dbeafe;
+      line-height: 1.6;
       margin: 0;
     }
-    .features {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 16px;
-    }
-    .feat {
+
+    .rescue-band {
+      margin-top: 48px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
+      border-radius: var(--radius);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 24px;
+      align-items: center;
     }
-    .feat strong { display: block; margin-bottom: 6px; color: var(--text); }
-    .feat p { margin: 0; color: var(--muted); font-size: 0.9rem; }
-    code { color: #bae6fd; background: rgba(56, 189, 248, 0.1); padding: 1px 5px; border-radius: 4px; }
-    .cta-box {
-      background: linear-gradient(135deg, #13223f 0%, #101930 100%);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 16px;
-      padding: 36px 28px;
-      text-align: center;
-      margin: 34px 0 60px;
+    .rescue-band h2 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      letter-spacing: -0.02em;
     }
-    .cta-box h2 { margin-top: 0; }
-    .small { color: var(--muted); font-size: 0.84rem; margin-top: 12px; }
+    .rescue-band p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 14.5px;
+    }
+    .rescue-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .rescue-note {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
     footer {
+      margin-top: 56px;
       border-top: 1px solid var(--border);
-      padding: 24px 0 40px;
-      color: var(--muted);
-      font-size: 0.85rem;
-      text-align: center;
+      padding: 22px 0 36px;
+      color: var(--ink-muted);
+      font-size: 12.5px;
     }
-    .pill-ok { color: var(--accent-2); font-weight: 700; }
-    .pill-bad { color: var(--danger); font-weight: 700; }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 760px) {
+      .privacy-note { display: none; }
+      .wb-inputs { grid-template-columns: 1fr; }
+      .dropzone + .dropzone { border-left: 0; border-top: 1px solid var(--border); }
+      .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+      .rescue-band { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">Catalog<span>Guard</span></div>
-      <div class="badge">Zero-Risk Concierge Beta · Shopify &amp; WooCommerce</div>
-    </header>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">CG</span>
+        <span>CatalogGuard</span>
+      </div>
+      <div class="privacy-note">local-only · files never leave your browser</div>
+      <nav class="nav-links">
+        <a href="#checks">What it catches</a>
+        <a href="#cli">Python CLI</a>
+        <a href="#rescue">Manual cleanup</a>
+        <a href="https://github.com/custos-zaki/catalog-guard" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-    <main>
-      <div class="hero">
-        <div class="badge">Built for Agencies, VAs &amp; Multi-SKU Stores</div>
-        <h1>Repair Messy Supplier CSV/XLSX Files &amp; Catch Silent Wipes Before They Hit Your Live Store.</h1>
+  <main class="wrap">
+    <section class="intro">
+      <h1>Fix messy supplier CSVs before importing into Shopify or WooCommerce.</h1>
+      <p>
+        Drop your incoming spreadsheet below to auto-repair delimiters and blank columns, remap shifted headers, catch silent description wipes against a backup export, and split large catalogs without separating variants. Everything runs locally in your browser.
+      </p>
+    </section>
+
+    <section class="workbench" aria-label="CatalogGuard CSV Workbench">
+      <div class="wb-toolbar">
+        <div class="wb-group">
+          <div class="segmented" role="group" aria-label="Target platform">
+            <button type="button" id="targetShopify" aria-pressed="true">Shopify</button>
+            <button type="button" id="targetWoo" aria-pressed="false">WooCommerce</button>
+          </div>
+          <label class="field-inline" for="maxRowsSelect">
+            Split chunk:
+            <select id="maxRowsSelect">
+              <option value="0">No split</option>
+              <option value="250">250 rows max</option>
+              <option value="1000">1,000 rows max</option>
+              <option value="2500" selected>2,500 rows max</option>
+            </select>
+          </label>
+        </div>
+        <div class="wb-group">
+          <button type="button" class="btn btn-outline" id="loadDemoBtn">Load messy demo CSV</button>
+          <button type="button" class="btn btn-ghost" id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="wb-inputs">
+        <div class="dropzone" id="incomingZone">
+          <input type="file" id="incomingInput" accept=".csv,.tsv,.txt" />
+          <span class="dz-label">Step 1 · Required</span>
+          <span class="dz-title">Drop incoming supplier or edited CSV</span>
+          <span class="dz-meta" id="incomingMeta">Supports comma, semicolon (;), tab, pipe, UTF-8 / BOM / Windows-1252</span>
+        </div>
+        <div class="dropzone" id="backupZone">
+          <input type="file" id="backupInput" accept=".csv,.tsv,.txt" />
+          <span class="dz-label">Step 2 · Optional (Diff Guard)</span>
+          <span class="dz-title">Drop untouched backup export</span>
+          <span class="dz-meta" id="backupMeta">Flags wiped descriptions, &gt;50% price drops &amp; WooCommerce duplicate risk</span>
+        </div>
+      </div>
+
+      <div class="wb-actions">
+        <div class="detected-line" id="statusLine">Waiting for a file — or click “Load messy demo CSV” to test live.</div>
+        <button type="button" class="btn btn-primary" id="runBtn" disabled>Run check &amp; repair</button>
+      </div>
+
+      <div class="results-empty" id="resultsEmpty">
+        No file processed yet. Diagnostics, header mapping, and cleaned CSV downloads appear here immediately.
+      </div>
+
+      <div class="results-panel" id="resultsPanel">
+        <div class="metrics-strip">
+          <div class="metric">
+            <div class="metric-k">Rows in → out</div>
+            <div class="metric-v" id="mRows">0 → 0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Critical</div>
+            <div class="metric-v crit" id="mCrit">0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Warnings</div>
+            <div class="metric-v warn" id="mWarn">0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Auto-fixed</div>
+            <div class="metric-v ok" id="mFixed">0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-k">Elapsed</div>
+            <div class="metric-v" id="mTime">0 ms</div>
+          </div>
+        </div>
+
+        <div class="download-bar">
+          <div class="detected-line" id="fileMetaLine">—</div>
+          <div class="download-buttons" id="downloadButtons"></div>
+        </div>
+
+        <div class="sub-tabs">
+          <div class="tab-row">
+            <button type="button" class="tab-btn active" data-tab="issues">Issues (<span id="tabIssuesCount">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="mapping">Header mapping</button>
+            <button type="button" class="tab-btn" data-tab="preview">Clean output preview</button>
+          </div>
+          <div class="filter-row" id="issueFilters">
+            <button type="button" class="filter-chip active" data-sev="ALL">All</button>
+            <button type="button" class="filter-chip" data-sev="CRITICAL">Critical</button>
+            <button type="button" class="filter-chip" data-sev="WARNING">Warning</button>
+            <button type="button" class="filter-chip" data-sev="FIXED">Fixed</button>
+          </div>
+        </div>
+
+        <div id="tabIssues" class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:98px;">Severity</th>
+                <th style="width:68px;">Row</th>
+                <th style="width:170px;">Field</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="issuesTbody"></tbody>
+          </table>
+        </div>
+
+        <div id="tabMapping" style="display:none;">
+          <div class="map-grid" id="mappingGrid"></div>
+        </div>
+
+        <div id="tabPreview" class="table-scroll" style="display:none;">
+          <table>
+            <thead id="previewThead"></thead>
+            <tbody id="previewTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="checks">
+      <h2>What CatalogGuard catches and repairs</h2>
+      <p class="section-lead">Built from recurring 2025–2026 Shopify and WooCommerce import failures — no bloated dashboard, just deterministic checks that stop bad imports before they touch live products.</p>
+      <div class="ledger">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:230px;">Failure mode</th>
+              <th>What typically breaks</th>
+              <th style="width:220px;">CatalogGuard action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Semicolon &amp; legacy encoding</strong></td>
+              <td>EU supplier exports using <code>;</code>, UTF-8 BOM, or Windows-1252 turn accents like <code>Café</code> into broken characters and collapse columns.</td>
+              <td>Auto-detects delimiter &amp; encoding, outputs clean UTF-8 comma CSV.</td>
+            </tr>
+            <tr>
+              <td><strong>Shifted or renamed columns</strong></td>
+              <td>Reordering a column in Excel or uploading an Airtable/supplier sheet causes Shopify to blank out descriptions or reject missing headers.</td>
+              <td>Remaps aliases canonically, keeps custom columns intact.</td>
+            </tr>
+            <tr>
+              <td><strong>Silent overwrites &amp; price slips</strong></td>
+              <td>Overwriting live products with blank cells wipes descriptions; decimal/comma typos turn <code>19.99</code> into <code>1.99</code>.</td>
+              <td>Diffs against your backup CSV and flags wipes &amp; &gt;50% drops.</td>
+            </tr>
+            <tr>
+              <td><strong>Missing policies &amp; duplicate keys</strong></td>
+              <td>Missing <code>Variant Inventory Policy</code> fails import; WooCommerce rows missing <code>ID</code>/<code>SKU</code> silently create duplicate products.</td>
+              <td>Defaults safe policy to <code>deny</code>; blocks duplicate-risk updates.</td>
+            </tr>
+            <tr>
+              <td><strong>Timeouts &amp; split variants</strong></td>
+              <td>Uploading 10,000+ rows hits 15 MB caps or server timeouts; manual splitting breaks product <code>Handle</code> groups in half.</td>
+              <td>Splits files safely by whole <code>Handle</code>/<code>Parent</code> groups.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="cli">
+      <h2>Prefer running locally with Python or .xlsx files?</h2>
+      <p class="section-lead">The open-source CLI in this repository handles native Excel (<code>.xlsx</code>) files and 12,000+ row catalogs in ~0.24 seconds. Verified 6/6 automated edge-case tests passing.</p>
+      <pre class="cli-block">python3 catalog_guard.py messy_supplier.xlsx --target shopify \
+  --backup shopify_backup.csv --max-rows 2500 --out-dir ./out</pre>
+    </section>
+
+    <section class="rescue-band" id="rescue">
+      <div>
+        <h2>Need help with a messy 10k+ row file or custom supplier format?</h2>
         <p>
-          Stop losing hours to semicolon delimiters, shifted columns that wipe descriptions, missing SKU duplicates, and 15 MB / timeout import freezes. Upload your file + backup and get a clean, split, verified CSV in under 1 second.
+          The browser workbench is free to use. If you have a tangled multi-sheet <code>.xlsx</code>, recurring weekly supplier feed, or want a human-verified repair with a full diff log, send one anonymized sample file. Flat <strong>$19 one-time per batch</strong> after you approve the free diagnostic check — no subscription or store login required.
         </p>
-        <div class="cta-row">
-          <a href="#early-access" class="btn btn-primary">Try Free Sample Rescue</a>
-          <a href="#before-after" class="btn btn-secondary">See Before &amp; After</a>
-        </div>
       </div>
-
-      <div class="stats">
-        <div class="stat-card">
-          <div class="stat-val">0.24s</div>
-          <div class="stat-lbl">Benchmark for 12,000 rows (3,000 products × 4 variants)</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val">0</div>
-          <div class="stat-lbl">Variant groups split across upload chunks</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val">2-in-1</div>
-          <div class="stat-lbl">Works for Shopify &amp; WooCommerce + Excel (.xlsx)</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val">6 / 6</div>
-          <div class="stat-lbl">Edge-case stress tests passing automatically</div>
-        </div>
+      <div class="rescue-actions">
+        <a class="btn btn-primary" href="mailto:custos.quant@gmail.com?subject=CatalogGuard%20CSV%20Diagnostic%20Request">Email an anonymized sample</a>
+        <span class="rescue-note">custos.quant@gmail.com · zero store access needed</span>
       </div>
+    </section>
+  </main>
 
-      <section id="before-after">
-        <h2>Real Errors Caught Before Import</h2>
-        <p class="sub">Based on verified 2025–2026 Shopify &amp; WooCommerce merchant incidents.</p>
-        <div class="grid-2">
-          <div class="card before">
-            <h3>BEFORE — Raw Supplier / Edited CSV</h3>
-            <pre><span class="pill-bad">Encoding:</span> CP1252 (broken Café / Étoile accents)
-<span class="pill-bad">Delimiter:</span> Semicolon (;) + blank garbage columns
-<span class="pill-bad">Columns:</span> Vendor,Price,SKU,Body,Title,Handle (shifted!)
-<span class="pill-bad">Missing:</span> Variant Inventory Policy, Handle
-<span class="pill-bad">Silent Wipe:</span> 2 product descriptions blanked vs backup
-<span class="pill-bad">Risk:</span> 12,000-row upload freezes or hits 15 MB cap</pre>
-          </div>
-          <div class="card after">
-            <h3>AFTER — CatalogGuard Output (0.24s)</h3>
-            <pre><span class="pill-ok">Encoding:</span> Clean UTF-8 (accents &amp; emoji preserved)
-<span class="pill-ok">Delimiter:</span> Standard comma (,), blank rows/cols stripped
-<span class="pill-ok">Headers:</span> Auto-mapped to canonical Shopify/Woo order
-<span class="pill-ok">Auto-Fix:</span> Added Handle + Policy='deny', €1.299,50→1299.50
-<span class="pill-ok">Diff Guard:</span> BLOCKED import — flagged 2 silent wipes &amp; &gt;50% drop
-<span class="pill-ok">Auto-Split:</span> 5 safe chunks, 0 split Handle/variant groups</pre>
-          </div>
-        </div>
-      </section>
+  <footer>
+    <div class="wrap footer-inner">
+      <span>CatalogGuard · Client-side CSV repair &amp; backup diff guard</span>
+      <span><a href="https://github.com/custos-zaki/catalog-guard" target="_blank" rel="noopener">github.com/custos-zaki/catalog-guard</a> · <a href="mailto:custos.quant@gmail.com">custos.quant@gmail.com</a></span>
+    </div>
+  </footer>
 
-      <section>
-        <h2>4 Safeguards Built Into One File Run</h2>
-        <div class="features">
-          <div class="feat">
-            <strong>1. Auto-Repair Engine</strong>
-            <p>Converts CP1252/BOM/XLSX, fixes <code>;</code>, <code>\t</code>, <code>|</code> delimiters, normalizes European prices (<code>19,99 €</code>), and drops empty garbage columns.</p>
-          </div>
-          <div class="feat">
-            <strong>2. Cross-Schema Mapper</strong>
-            <p>Maps shifted or renamed supplier &amp; Airtable columns cleanly into canonical Shopify or WooCommerce templates while keeping custom fields.</p>
-          </div>
-          <div class="feat">
-            <strong>3. Backup Diff Guard</strong>
-            <p>Compares incoming CSV against your backup export to catch wiped descriptions, &gt;50% price drops, and accidental duplicate product creation.</p>
-          </div>
-          <div class="feat">
-            <strong>4. Variant-Aware Splitter</strong>
-            <p>Breaks 10,000+ row catalogs into safe upload chunks without ever splitting a product Handle or variant family across two files.</p>
-          </div>
-        </div>
-      </section>
+  <script>
+    (function () {
+      const SHOPIFY_CANONICAL = [
+        "Handle", "Title", "Body (HTML)", "Vendor", "Type", "Tags", "Published",
+        "Option1 Name", "Option1 Value", "Variant SKU", "Variant Grams",
+        "Variant Inventory Tracker", "Variant Inventory Qty", "Variant Inventory Policy",
+        "Variant Fulfillment Service", "Variant Price", "Variant Compare At Price",
+        "Image Src", "Variant Image", "Status"
+      ];
+      const SHOPIFY_ALIASES = {
+        "Handle": ["handle", "slug", "url handle", "product handle", "product_handle", "id_handle"],
+        "Title": ["title", "product title", "product_name", "product name", "name", "item name", "item_name"],
+        "Body (HTML)": ["body (html)", "body html", "body", "description", "product description", "desc", "html description"],
+        "Vendor": ["vendor", "brand", "supplier", "manufacturer", "maker"],
+        "Type": ["type", "product type", "product_type", "category", "product category"],
+        "Tags": ["tags", "tag", "keywords", "labels"],
+        "Published": ["published", "is_published", "live", "visible"],
+        "Option1 Name": ["option1 name", "option 1 name", "opt1 name", "variant option"],
+        "Option1 Value": ["option1 value", "option 1 value", "opt1 value", "size", "color", "variant"],
+        "Variant SKU": ["variant sku", "sku", "product sku", "item sku", "part number", "mpn", "code"],
+        "Variant Grams": ["variant grams", "grams", "weight (g)", "weight_grams"],
+        "Variant Inventory Tracker": ["variant inventory tracker", "inventory tracker"],
+        "Variant Inventory Qty": ["variant inventory qty", "qty", "quantity", "stock", "inventory", "stock qty", "on hand"],
+        "Variant Inventory Policy": ["variant inventory policy", "inventory policy", "oversell policy", "backorder policy"],
+        "Variant Fulfillment Service": ["variant fulfillment service", "fulfillment service"],
+        "Variant Price": ["variant price", "price", "retail price", "sale price", "unit price", "msrp", "regular price"],
+        "Variant Compare At Price": ["variant compare at price", "compare at price", "compare_at_price", "original price"],
+        "Image Src": ["image src", "image", "image url", "image_url", "photo", "main image"],
+        "Variant Image": ["variant image", "variant image url", "variant_img"],
+        "Status": ["status", "state", "product status"]
+      };
+      const WOO_CANONICAL = [
+        "ID", "Type", "SKU", "Name", "Published", "Short description", "Description",
+        "Regular price", "Sale price", "Stock", "Categories", "Tags", "Images", "Parent"
+      ];
+      const WOO_ALIASES = {
+        "ID": ["id", "product id", "product_id", "post_id"],
+        "Type": ["type", "product type", "product_type"],
+        "SKU": ["sku", "variant sku", "product sku", "item sku", "code"],
+        "Name": ["name", "title", "product name", "product_name", "item name"],
+        "Published": ["published", "visible", "status"],
+        "Short description": ["short description", "short_desc", "excerpt", "summary"],
+        "Description": ["description", "body (html)", "body", "long description", "desc"],
+        "Regular price": ["regular price", "regular_price", "price", "variant price", "retail price", "unit price"],
+        "Sale price": ["sale price", "sale_price", "discount price"],
+        "Stock": ["stock", "stock qty", "qty", "quantity", "inventory", "variant inventory qty"],
+        "Categories": ["categories", "category", "product category", "type"],
+        "Tags": ["tags", "tag", "keywords"],
+        "Images": ["images", "image", "image src", "image url", "image_url"],
+        "Parent": ["parent", "parent sku", "parent_sku", "handle"]
+      };
+      const CRITICAL_FIELDS = {
+        shopify: ["Title", "Body (HTML)", "Vendor", "Type", "Variant Price", "Image Src"],
+        woocommerce: ["Name", "Description", "Categories", "Regular price", "Images"]
+      };
 
-      <div class="cta-box" id="early-access">
-        <h2>Concierge Zero-Risk Test: Send 1 Messy Sample File</h2>
-        <p class="sub" style="margin-bottom:22px;">
-          Don't trust a live store to guesswork. Send one anonymized/dummy CSV or XLSX file (up to 15,000 rows) and get back the cleaned, split file(s) plus a full risk report for free during beta.
-        </p>
-        <a href="mailto:custos.quant@gmail.com?subject=Free%20CSV%20Sample%20Rescue" class="btn btn-primary">Request Early Access / Free Sample Rescue</a>
-        <p class="small">Static validation landing page · No login required · Files processed locally by script</p>
-      </div>
-    </main>
+      const state = {
+        target: "shopify",
+        incoming: null, // { name, text, encoding }
+        backup: null,   // { name, text, encoding }
+        report: null,
+        sevFilter: "ALL"
+      };
 
-    <footer>
-      CatalogGuard Prototype · Built strictly from verified 2025–2026 Shopify &amp; WooCommerce merchant pain data.
-    </footer>
-  </div>
+      const els = {
+        targetShopify: document.getElementById("targetShopify"),
+        targetWoo: document.getElementById("targetWoo"),
+        maxRowsSelect: document.getElementById("maxRowsSelect"),
+        loadDemoBtn: document.getElementById("loadDemoBtn"),
+        resetBtn: document.getElementById("resetBtn"),
+        incomingZone: document.getElementById("incomingZone"),
+        backupZone: document.getElementById("backupZone"),
+        incomingInput: document.getElementById("incomingInput"),
+        backupInput: document.getElementById("backupInput"),
+        incomingMeta: document.getElementById("incomingMeta"),
+        backupMeta: document.getElementById("backupMeta"),
+        statusLine: document.getElementById("statusLine"),
+        runBtn: document.getElementById("runBtn"),
+        resultsEmpty: document.getElementById("resultsEmpty"),
+        resultsPanel: document.getElementById("resultsPanel"),
+        mRows: document.getElementById("mRows"),
+        mCrit: document.getElementById("mCrit"),
+        mWarn: document.getElementById("mWarn"),
+        mFixed: document.getElementById("mFixed"),
+        mTime: document.getElementById("mTime"),
+        fileMetaLine: document.getElementById("fileMetaLine"),
+        downloadButtons: document.getElementById("downloadButtons"),
+        tabIssuesCount: document.getElementById("tabIssuesCount"),
+        issuesTbody: document.getElementById("issuesTbody"),
+        mappingGrid: document.getElementById("mappingGrid"),
+        previewThead: document.getElementById("previewThead"),
+        previewTbody: document.getElementById("previewTbody"),
+        issueFilters: document.getElementById("issueFilters")
+      };
+
+      function normHeader(s) {
+        return String(s || "").replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").trim().toLowerCase().replace(/[\s_\-]+/g, " ");
+      }
+      function slugify(s) {
+        return String(s || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "untitled-product";
+      }
+      function parseNumber(val) {
+        let s = String(val ?? "").trim();
+        if (!s) return null;
+        s = s.replace(/[€£$\s]/g, "");
+        if (s.includes(",") && s.includes(".")) {
+          s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+        } else if (s.includes(",") && /^-?\d+,\d{1,2}$/.test(s)) {
+          s = s.replace(",", ".");
+        } else {
+          s = s.replace(/,/g, "");
+        }
+        if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+      }
+
+      function decodeBytes(buffer) {
+        const bytes = new Uint8Array(buffer);
+        if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+          return { text: new TextDecoder("utf-8").decode(bytes.subarray(3)), encoding: "utf-8-sig" };
+        }
+        try {
+          return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: "utf-8" };
+        } catch (_) {
+          return { text: new TextDecoder("windows-1252").decode(bytes), encoding: "cp1252" };
+        }
+      }
+
+      function parseCSV(text, delimiter) {
+        const rows = [];
+        let row = [];
+        let cell = "";
+        let inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const next = text[i + 1];
+          if (inQuotes) {
+            if (ch === '"' && next === '"') {
+              cell += '"';
+              i++;
+            } else if (ch === '"') {
+              inQuotes = false;
+            } else {
+              cell += ch;
+            }
+          } else {
+            if (ch === '"') {
+              inQuotes = true;
+            } else if (ch === delimiter) {
+              row.push(cell.replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").trim());
+              cell = "";
+            } else if (ch === "\n") {
+              row.push(cell.replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").trim());
+              rows.push(row);
+              row = [];
+              cell = "";
+            } else if (ch === "\r") {
+              if (next === "\n") i++;
+              row.push(cell.replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").trim());
+              rows.push(row);
+              row = [];
+              cell = "";
+            } else {
+              cell += ch;
+            }
+          }
+        }
+        if (cell.length > 0 || row.length > 0) {
+          row.push(cell.replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").trim());
+          rows.push(row);
+        }
+        return rows;
+      }
+
+      function detectDelimiter(text) {
+        const lines = text.split(/\r?\n/).filter((ln) => /[A-Za-z0-9]/.test(ln)).slice(0, 10);
+        if (!lines.length) return ",";
+        const candidates = [",", ";", "\t", "|"];
+        let best = ",";
+        let bestScore = -1;
+        for (const d of candidates) {
+          const counts = lines.map((ln) => parseCSV(ln, d)[0].length);
+          if (!counts.length || Math.max(...counts) <= 1) continue;
+          const freq = new Map();
+          for (const c of counts) freq.set(c, (freq.get(c) || 0) + 1);
+          let modal = 0, modalFreq = 0;
+          for (const [k, v] of freq.entries()) {
+            if (v > modalFreq) { modal = k; modalFreq = v; }
+          }
+          if (modal <= 1) continue;
+          const score = modal * (modalFreq / counts.length);
+          if (score > bestScore) { bestScore = score; best = d; }
+        }
+        return best;
+      }
+
+      function stripBlanks(matrix) {
+        let headerIdx = 0;
+        while (headerIdx < matrix.length && matrix[headerIdx].every((c) => !c.trim())) headerIdx++;
+        if (headerIdx >= matrix.length) return { headers: [], body: [], blankRows: matrix.length, blankCols: 0 };
+        const rawHeaders = matrix[headerIdx];
+        const rawBody = matrix.slice(headerIdx + 1);
+        const maxCols = Math.max(rawHeaders.length, ...rawBody.map((r) => r.length));
+        const pHead = [...rawHeaders, ...Array(maxCols - rawHeaders.length).fill("")];
+        const pBody = rawBody.map((r) => [...r, ...Array(maxCols - r.length).fill("")]);
+        const nonBlankBody = pBody.filter((r) => r.some((c) => c.trim()));
+        const blankRows = (pBody.length - nonBlankBody.length) + headerIdx;
+        const keep = [];
+        for (let i = 0; i < maxCols; i++) {
+          if (pHead[i].trim() || nonBlankBody.some((r) => r[i].trim())) keep.push(i);
+        }
+        return {
+          headers: keep.map((i) => pHead[i].trim() || `Unnamed_${i + 1}`),
+          body: nonBlankBody.map((r) => keep.map((i) => r[i])),
+          blankRows,
+          blankCols: maxCols - keep.length
+        };
+      }
+
+      function mapHeaders(headers, target) {
+        const aliases = target === "shopify" ? SHOPIFY_ALIASES : WOO_ALIASES;
+        const order = target === "shopify" ? SHOPIFY_CANONICAL : WOO_CANONICAL;
+        const lookup = new Map();
+        for (const [canon, list] of Object.entries(aliases)) {
+          lookup.set(normHeader(canon), canon);
+          for (const a of list) lookup.set(normHeader(a), canon);
+        }
+        const mapping = {};
+        const used = new Set();
+        const unmapped = [];
+        for (const h of headers) {
+          const hit = lookup.get(normHeader(h));
+          if (hit && !used.has(hit)) {
+            mapping[h] = hit;
+            used.add(hit);
+          } else {
+            unmapped.push(h);
+          }
+        }
+        const canonicalOut = order.filter((c) => used.has(c));
+        return { mapping, unmapped, canonicalOut };
+      }
+
+      function transform(headers, body, target, collectIssues) {
+        const { mapping, unmapped, canonicalOut } = mapHeaders(headers, target);
+        const finalHeaders = [...canonicalOut];
+        const issues = collectIssues;
+        if (target === "shopify") {
+          if (!finalHeaders.includes("Handle") && finalHeaders.includes("Title")) {
+            finalHeaders.unshift("Handle");
+            issues.push({ severity: "FIXED", row: null, field: "Handle", message: "Generated missing 'Handle' column from 'Title'." });
+          }
+          if (!finalHeaders.includes("Variant Inventory Policy") && finalHeaders.includes("Variant SKU")) {
+            finalHeaders.push("Variant Inventory Policy");
+            issues.push({ severity: "FIXED", row: null, field: "Variant Inventory Policy", message: "Added missing 'Variant Inventory Policy' defaulted to 'deny'." });
+          }
+        }
+        const extraKeep = unmapped.filter((u) => !u.startsWith("Unnamed_"));
+        finalHeaders.push(...extraKeep);
+        const idxMap = new Map(headers.map((h, i) => [h, i]));
+        const skuCounts = new Map();
+        const handleByTitle = new Map();
+        const records = [];
+
+        body.forEach((rawRow, bi) => {
+          const rowNum = bi + 2;
+          const rec = {};
+          for (const h of finalHeaders) rec[h] = "";
+          for (const [src, dst] of Object.entries(mapping)) rec[dst] = (rawRow[idxMap.get(src)] || "").trim();
+          for (const eh of extraKeep) rec[eh] = (rawRow[idxMap.get(eh)] || "").trim();
+
+          if (target === "shopify") {
+            if (!rec["Handle"] && rec["Title"]) {
+              rec["Handle"] = handleByTitle.get(rec["Title"]) || slugify(rec["Title"]);
+              handleByTitle.set(rec["Title"], rec["Handle"]);
+              issues.push({ severity: "FIXED", row: rowNum, field: "Handle", message: `Generated handle '${rec["Handle"]}'.` });
+            } else if (!rec["Handle"]) {
+              issues.push({ severity: "CRITICAL", row: rowNum, field: "Handle", message: "Missing both Handle and Title." });
+            }
+            if ("Variant Inventory Policy" in rec) {
+              const p = rec["Variant Inventory Policy"].toLowerCase();
+              if (p !== "deny" && p !== "continue") {
+                const old = rec["Variant Inventory Policy"];
+                rec["Variant Inventory Policy"] = "deny";
+                issues.push({ severity: "FIXED", row: rowNum, field: "Variant Inventory Policy", message: `Replaced invalid '${old || "(blank)"}' with 'deny'.` });
+              }
+            }
+          } else {
+            if (!rec["ID"] && !rec["SKU"]) {
+              issues.push({ severity: "CRITICAL", row: rowNum, field: "ID/SKU", message: "Missing both ID and SKU — WooCommerce will create duplicate products." });
+            }
+          }
+
+          const priceCol = target === "shopify" ? "Variant Price" : "Regular price";
+          const skuCol = target === "shopify" ? "Variant SKU" : "SKU";
+          const imgCol = target === "shopify" ? "Image Src" : "Images";
+
+          if (priceCol in rec && rec[priceCol]) {
+            const num = parseNumber(rec[priceCol]);
+            if (num === null) {
+              issues.push({ severity: "CRITICAL", row: rowNum, field: priceCol, message: `Non-numeric price '${rec[priceCol]}'.` });
+            } else if (num < 0) {
+              issues.push({ severity: "CRITICAL", row: rowNum, field: priceCol, message: `Negative price ${num.toFixed(2)} detected.` });
+            } else {
+              const fmt = num.toFixed(2);
+              if (rec[priceCol] !== fmt) {
+                issues.push({ severity: "FIXED", row: rowNum, field: priceCol, message: `Normalized '${rec[priceCol]}' → '${fmt}'.` });
+              }
+              rec[priceCol] = fmt;
+            }
+          }
+
+          const sku = (rec[skuCol] || "").trim();
+          if (sku) skuCounts.set(sku, (skuCounts.get(sku) || 0) + 1);
+
+          const img = (rec[imgCol] || "").trim();
+          if (img && !/^https?:\/\//i.test(img)) {
+            issues.push({ severity: "WARNING", row: rowNum, field: imgCol, message: `Image URL missing http(s):// — '${img.slice(0, 50)}'` });
+          }
+
+          records.push(rec);
+        });
+
+        for (const [sku, count] of skuCounts.entries()) {
+          if (count > 1) {
+            issues.push({ severity: "WARNING", row: null, field: "SKU", message: `Duplicate SKU '${sku}' appears ${count} times.` });
+          }
+        }
+        return { records, finalHeaders, mapping, extraKeep };
+      }
+
+      function runCatalogGuard() {
+        if (!state.incoming) return;
+        const t0 = performance.now();
+        const target = state.target;
+        const maxRows = Number(els.maxRowsSelect.value);
+        const issues = [];
+
+        const delim = detectDelimiter(state.incoming.text);
+        if (state.incoming.encoding !== "utf-8" && state.incoming.encoding !== "utf-8-sig") {
+          issues.push({ severity: "FIXED", row: null, field: "Encoding", message: `Converted ${state.incoming.encoding} to clean UTF-8.` });
+        }
+        if (delim !== ",") {
+          const dLabel = delim === "\t" ? "\\t" : delim;
+          issues.push({ severity: "FIXED", row: null, field: "Delimiter", message: `Normalized '${dLabel}' delimiter to standard comma ','.` });
+        }
+
+        const rawMatrix = parseCSV(state.incoming.text, delim);
+        const cleaned = stripBlanks(rawMatrix);
+        if (cleaned.blankRows > 0) {
+          issues.push({ severity: "FIXED", row: null, field: "Rows", message: `Removed ${cleaned.blankRows} completely blank row(s).` });
+        }
+        if (cleaned.blankCols > 0) {
+          issues.push({ severity: "FIXED", row: null, field: "Columns", message: `Removed ${cleaned.blankCols} empty garbage column(s).` });
+        }
+
+        const tx = transform(cleaned.headers, cleaned.body, target, issues);
+
+        // Optional Backup Diff Guard
+        if (state.backup) {
+          const bDelim = detectDelimiter(state.backup.text);
+          const bClean = stripBlanks(parseCSV(state.backup.text, bDelim));
+          const bTx = transform(bClean.headers, bClean.body, target, []);
+          const keyFn = target === "shopify"
+            ? (r) => (r["Variant SKU"] || `${r["Handle"] || ""}|${r["Option1 Value"] || ""}`).trim().toLowerCase()
+            : (r) => (r["SKU"] || r["ID"] || "").trim().toLowerCase();
+          const priceCol = target === "shopify" ? "Variant Price" : "Regular price";
+          const baseMap = new Map();
+          for (const r of bTx.records) {
+            const k = keyFn(r);
+            if (k) baseMap.set(k, r);
+          }
+          let matched = 0;
+          tx.records.forEach((rec, i) => {
+            const k = keyFn(rec);
+            if (!k || !baseMap.has(k)) return;
+            matched++;
+            const base = baseMap.get(k);
+            for (const fld of CRITICAL_FIELDS[target]) {
+              if ((base[fld] || "").trim() && (fld in rec) && !(rec[fld] || "").trim()) {
+                issues.push({
+                  severity: "CRITICAL",
+                  row: i + 2,
+                  field: fld,
+                  message: `Silent wipe (${k}): non-empty '${fld}' in backup would be overwritten blank.`
+                });
+              }
+            }
+            const bp = parseNumber(base[priceCol]);
+            const np = parseNumber(rec[priceCol]);
+            if (bp && np !== null && bp > 0 && np < bp * 0.5) {
+              issues.push({
+                severity: "CRITICAL",
+                row: i + 2,
+                field: priceCol,
+                message: `Price crash (${k}): drops >50% from ${bp.toFixed(2)} to ${np.toFixed(2)}.`
+              });
+            }
+          });
+          if (target === "woocommerce" && baseMap.size > 0 && matched === 0 && tx.records.length > 0) {
+            issues.push({
+              severity: "CRITICAL",
+              row: null,
+              field: "ID/SKU",
+              message: `0/${tx.records.length} rows matched backup keys — importing may create duplicate products.`
+            });
+          }
+        }
+
+        // Variant-aware chunk splitting
+        const chunks = splitVariantSafe(tx.records, target === "shopify" ? "Handle" : "Parent", maxRows);
+        const elapsedMs = performance.now() - t0;
+
+        state.report = {
+          target,
+          inputName: state.incoming.name,
+          encoding: state.incoming.encoding,
+          delimiter: delim,
+          rowsIn: cleaned.body.length,
+          rowsOut: tx.records.length,
+          blankRows: cleaned.blankRows,
+          blankCols: cleaned.blankCols,
+          mapping: tx.mapping,
+          extraKeep: tx.extraKeep,
+          headers: tx.finalHeaders,
+          records: tx.records,
+          chunks,
+          issues,
+          elapsedMs
+        };
+
+        renderReport();
+      }
+
+      function splitVariantSafe(records, groupKey, maxRows) {
+        if (!maxRows || maxRows <= 0 || records.length <= maxRows) return [records];
+        const buckets = new Map();
+        records.forEach((r, i) => {
+          const gk = (r[groupKey] || "").trim().toLowerCase() || `__row_${i}`;
+          if (!buckets.has(gk)) buckets.set(gk, []);
+          buckets.get(gk).push(r);
+        });
+        const chunks = [];
+        let cur = [];
+        for (const grp of buckets.values()) {
+          if (cur.length && cur.length + grp.length > maxRows) {
+            chunks.push(cur);
+            cur = [];
+          }
+          cur.push(...grp);
+        }
+        if (cur.length) chunks.push(cur);
+        return chunks;
+      }
+
+      function escapeCsvCell(v) {
+        const s = String(v ?? "");
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }
+
+      function toCsvString(headers, records) {
+        return [
+          headers.map(escapeCsvCell).join(","),
+          ...records.map((r) => headers.map((h) => escapeCsvCell(r[h])).join(","))
+        ].join("\r\n");
+      }
+
+      function triggerDownload(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderReport() {
+        const r = state.report;
+        if (!r) return;
+        els.resultsEmpty.style.display = "none";
+        els.resultsPanel.classList.add("visible");
+
+        const crit = r.issues.filter((i) => i.severity === "CRITICAL").length;
+        const warn = r.issues.filter((i) => i.severity === "WARNING").length;
+        const fixed = r.issues.filter((i) => i.severity === "FIXED").length;
+
+        els.mRows.textContent = `${r.rowsIn} → ${r.rowsOut}`;
+        els.mCrit.textContent = String(crit);
+        els.mWarn.textContent = String(warn);
+        els.mFixed.textContent = String(fixed);
+        els.mTime.textContent = `${r.elapsedMs.toFixed(1)} ms`;
+        els.tabIssuesCount.textContent = String(r.issues.length);
+
+        const dShown = r.delimiter === "\t" ? "TAB" : r.delimiter;
+        els.fileMetaLine.textContent = `${r.inputName} · ${r.encoding} · delimiter "${dShown}" · ${r.chunks.length} output file${r.chunks.length > 1 ? "s" : ""}`;
+        els.statusLine.textContent = crit > 0
+          ? `Review required: ${crit} critical issue(s) flagged before import.`
+          : `Ready to download — 0 critical issues detected.`;
+
+        // Download buttons
+        els.downloadButtons.innerHTML = "";
+        const stem = r.inputName.replace(/\.[^.]+$/, "");
+        r.chunks.forEach((ch, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-primary";
+          btn.textContent = r.chunks.length === 1
+            ? "Download clean CSV"
+            : `Download part ${idx + 1} (${ch.length} rows)`;
+          btn.addEventListener("click", () => {
+            const name = r.chunks.length === 1
+              ? `${stem}_clean.csv`
+              : `${stem}_clean_part${String(idx + 1).padStart(2, "0")}.csv`;
+            triggerDownload(name, toCsvString(r.headers, ch), "text/csv;charset=utf-8");
+          });
+          els.downloadButtons.appendChild(btn);
+        });
+        const jBtn = document.createElement("button");
+        jBtn.type = "button";
+        jBtn.className = "btn btn-outline";
+        jBtn.textContent = "JSON report";
+        jBtn.addEventListener("click", () => {
+          const payload = {
+            target: r.target,
+            input: r.inputName,
+            encoding: r.encoding,
+            delimiter: r.delimiter,
+            rows_input: r.rowsIn,
+            rows_output: r.rowsOut,
+            chunks: r.chunks.length,
+            critical: crit,
+            warnings: warn,
+            fixed,
+            issues: r.issues
+          };
+          triggerDownload(`${stem}_report.json`, JSON.stringify(payload, null, 2), "application/json");
+        });
+        els.downloadButtons.appendChild(jBtn);
+
+        renderIssues();
+        renderMapping();
+        renderPreview();
+      }
+
+      function renderIssues() {
+        const r = state.report;
+        if (!r) return;
+        const list = state.sevFilter === "ALL"
+          ? r.issues
+          : r.issues.filter((i) => i.severity === state.sevFilter);
+        if (!list.length) {
+          els.issuesTbody.innerHTML = `<tr><td colspan="4" style="color:var(--ink-muted);text-align:center;padding:20px;">No issues matching filter "${state.sevFilter}".</td></tr>`;
+          return;
+        }
+        els.issuesTbody.innerHTML = list.map((i) => `
+          <tr>
+            <td><span class="sev sev-${i.severity}">${i.severity}</span></td>
+            <td class="mono">${i.row === null ? "—" : i.row}</td>
+            <td class="mono">${escapeHtml(i.field)}</td>
+            <td>${escapeHtml(i.message)}</td>
+          </tr>
+        `).join("");
+      }
+
+      function renderMapping() {
+        const r = state.report;
+        if (!r) return;
+        const pairs = Object.entries(r.mapping).map(([src, dst]) =>
+          `<div class="map-item"><span class="map-src">${escapeHtml(src)}</span><span>→</span><span class="map-dst">${escapeHtml(dst)}</span></div>`
+        );
+        const kept = r.extraKeep.map((h) =>
+          `<div class="map-item"><span class="map-src">${escapeHtml(h)}</span><span>→</span><span class="map-dst">kept</span></div>`
+        );
+        els.mappingGrid.innerHTML = [...pairs, ...kept].join("") || `<span class="map-src">No headers mapped.</span>`;
+      }
+
+      function renderPreview() {
+        const r = state.report;
+        if (!r) return;
+        els.previewThead.innerHTML = `<tr>${r.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>`;
+        els.previewTbody.innerHTML = r.records.slice(0, 50).map((rec) =>
+          `<tr>${r.headers.map((h) => `<td class="mono">${escapeHtml(rec[h] || "")}</td>`).join("")}</tr>`
+        ).join("");
+      }
+
+      function attachFileZone(zone, input, metaEl, key) {
+        const handleFile = async (file) => {
+          if (!file) return;
+          const buf = await file.arrayBuffer();
+          const { text, encoding } = decodeBytes(buf);
+          state[key] = { name: file.name, text, encoding };
+          metaEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB · ${encoding})`;
+          metaEl.classList.add("loaded");
+          els.runBtn.disabled = !state.incoming;
+          els.statusLine.textContent = "Ready — click “Run check & repair”.";
+        };
+        input.addEventListener("change", (e) => handleFile(e.target.files[0]));
+        zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("dragover"); });
+        zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+        zone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          zone.classList.remove("dragover");
+          if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+      }
+
+      attachFileZone(els.incomingZone, els.incomingInput, els.incomingMeta, "incoming");
+      attachFileZone(els.backupZone, els.backupInput, els.backupMeta, "backup");
+
+      els.targetShopify.addEventListener("click", () => {
+        state.target = "shopify";
+        els.targetShopify.setAttribute("aria-pressed", "true");
+        els.targetWoo.setAttribute("aria-pressed", "false");
+        if (state.incoming && state.report) runCatalogGuard();
+      });
+      els.targetWoo.addEventListener("click", () => {
+        state.target = "woocommerce";
+        els.targetShopify.setAttribute("aria-pressed", "false");
+        els.targetWoo.setAttribute("aria-pressed", "true");
+        if (state.incoming && state.report) runCatalogGuard();
+      });
+
+      els.runBtn.addEventListener("click", runCatalogGuard);
+
+      els.loadDemoBtn.addEventListener("click", () => {
+        state.target = "shopify";
+        els.targetShopify.setAttribute("aria-pressed", "true");
+        els.targetWoo.setAttribute("aria-pressed", "false");
+
+        state.incoming = {
+          name: "eu_supplier_messy.csv",
+          encoding: "cp1252",
+          text: [
+            ";;;;;;",
+            "Brand;Retail Price;Part Number;Description;Product Name;;Image URL;Supplier Tier",
+            "Atelier Étoile;19,99 €;EU-001;;Café Ceramic Mug;;https://cdn.example.com/mug.jpg;Gold",
+            "Atelier Étoile;1.299,50 €;EU-002;Hand-stitched travel bag;Linen Weekender;;not-a-url;Silver",
+            "VoltCo;9,00 €;EU-003;Compact charging dock;Desk Charger;;https://cdn.example.com/dock.jpg;Gold",
+            "VoltCo;-12.00;EU-003;Duplicate SKU test;Desk Charger Mini;;https://cdn.example.com/mini.jpg;Bronze"
+          ].join("\n")
+        };
+        state.backup = {
+          name: "shopify_backup.csv",
+          encoding: "utf-8",
+          text: [
+            "Handle,Title,Body (HTML),Vendor,Variant SKU,Variant Price,Image Src",
+            "cafe-ceramic-mug,Café Ceramic Mug,<p>Glazed 12oz stoneware mug</p>,Atelier Étoile,EU-001,19.99,https://cdn.example.com/mug.jpg",
+            "linen-weekender,Linen Weekender,<p>Hand-stitched travel bag</p>,Atelier Étoile,EU-002,1299.50,https://cdn.example.com/bag.jpg",
+            "desk-charger,Desk Charger,<p>Compact charging dock</p>,VoltCo,EU-003,39.00,https://cdn.example.com/dock.jpg"
+          ].join("\n")
+        };
+
+        els.incomingMeta.textContent = "eu_supplier_messy.csv (demo · cp1252 · semicolon)";
+        els.incomingMeta.classList.add("loaded");
+        els.backupMeta.textContent = "shopify_backup.csv (demo · 3 baseline products)";
+        els.backupMeta.classList.add("loaded");
+        els.runBtn.disabled = false;
+        runCatalogGuard();
+      });
+
+      els.resetBtn.addEventListener("click", () => {
+        state.incoming = null;
+        state.backup = null;
+        state.report = null;
+        els.incomingInput.value = "";
+        els.backupInput.value = "";
+        els.incomingMeta.textContent = "Supports comma, semicolon (;), tab, pipe, UTF-8 / BOM / Windows-1252";
+        els.incomingMeta.classList.remove("loaded");
+        els.backupMeta.textContent = "Flags wiped descriptions, >50% price drops & WooCommerce duplicate risk";
+        els.backupMeta.classList.remove("loaded");
+        els.runBtn.disabled = true;
+        els.resultsPanel.classList.remove("visible");
+        els.resultsEmpty.style.display = "block";
+        els.statusLine.textContent = "Waiting for a file — or click “Load messy demo CSV” to test live.";
+      });
+
+      // Sub-tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const tab = btn.dataset.tab;
+          document.getElementById("tabIssues").style.display = tab === "issues" ? "block" : "none";
+          document.getElementById("tabMapping").style.display = tab === "mapping" ? "block" : "none";
+          document.getElementById("tabPreview").style.display = tab === "preview" ? "block" : "none";
+          els.issueFilters.style.display = tab === "issues" ? "flex" : "none";
+        });
+      });
+
+      // Severity filters
+      document.querySelectorAll(".filter-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          document.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
+          chip.classList.add("active");
+          state.sevFilter = chip.dataset.sev;
+          renderIssues();
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
