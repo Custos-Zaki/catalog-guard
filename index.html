@@ -234,6 +234,23 @@
       color: var(--accent);
       font-weight: 500;
     }
+    .dz-btn {
+      margin-top: 6px;
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      pointer-events: none;
+    }
+    .dropzone:hover .dz-btn {
+      background: var(--surface-muted);
+    }
 
     .wb-actions {
       display: flex;
@@ -543,6 +560,7 @@
       .rescue-band { grid-template-columns: 1fr; }
     }
   </style>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -594,16 +612,18 @@
 
       <div class="wb-inputs">
         <div class="dropzone" id="incomingZone">
-          <input type="file" id="incomingInput" accept=".csv,.tsv,.txt,.xlsx,.xls" />
+          <input type="file" id="incomingInput" accept=".csv,.tsv,.txt,.xlsx,.xls" aria-label="Upload incoming CSV or Excel file" />
           <span class="dz-label">Step 1 · Required</span>
-          <span class="dz-title">Drop incoming supplier or edited CSV</span>
-          <span class="dz-meta" id="incomingMeta">Free check &amp; 50-row download for CSV/TSV · .xlsx supported via $19 rescue</span>
+          <span class="dz-title">Upload or drop supplier CSV / Excel (.xlsx)</span>
+          <span class="dz-meta" id="incomingMeta">Free diagnostic &amp; 50-row download for CSV, TSV, and .xlsx/.xls</span>
+          <span class="dz-btn">Choose CSV / Excel file</span>
         </div>
         <div class="dropzone" id="backupZone">
-          <input type="file" id="backupInput" accept=".csv,.tsv,.txt" />
+          <input type="file" id="backupInput" accept=".csv,.tsv,.txt,.xlsx,.xls" aria-label="Upload backup CSV or Excel file" />
           <span class="dz-label">Step 2 · Optional (Diff Guard)</span>
-          <span class="dz-title">Drop untouched backup export</span>
-          <span class="dz-meta" id="backupMeta">Flags wiped descriptions, &gt;50% price drops &amp; WooCommerce duplicate risk</span>
+          <span class="dz-title">Upload or drop untouched backup export</span>
+          <span class="dz-meta" id="backupMeta">Flags wiped descriptions, &gt;50% price drops &amp; duplicate risk</span>
+          <span class="dz-btn">Choose backup file</span>
         </div>
       </div>
 
@@ -740,7 +760,7 @@
       <div>
         <h2>Need the full repaired file (50+ rows), .xlsx Excel, or custom mapping?</h2>
         <p>
-          Diagnostics and the first <strong>50 cleaned rows</strong> are free in your browser. For full catalogs up to <strong>15,000 rows</strong>, multi-sheet <code>.xlsx</code> files, variant-safe splits, and a human-verified diff log, book a flat <strong>$19 one-time rescue</strong> — no subscription and no store login required.
+          Diagnostics and the first <strong>50 cleaned rows</strong> (CSV or Excel <code>.xlsx</code>) are free in your browser. For full catalogs up to <strong>15,000 rows</strong>, multi-sheet Excel merges, custom supplier mappings, and a human-verified diff log, book a flat <strong>$19 one-time rescue</strong> — no subscription and no store login required.
         </p>
       </div>
       <div class="rescue-actions">
@@ -1103,7 +1123,12 @@
         const issues = [];
 
         const delim = detectDelimiter(state.incoming.text);
-        if (state.incoming.encoding !== "utf-8" && state.incoming.encoding !== "utf-8-sig") {
+        if (state.incoming.encoding === "xlsx") {
+          issues.push({ severity: "FIXED", row: null, field: "Excel (.xlsx)", message: `Read sheet "${state.incoming.sheetName}" directly in browser and normalized to clean UTF-8 CSV.` });
+          if (state.incoming.sheetCount > 1) {
+            issues.push({ severity: "WARNING", row: null, field: "Workbook", message: `File has ${state.incoming.sheetCount} sheets; only the first sheet was checked. Need multi-sheet merge? Use the $19 rescue.` });
+          }
+        } else if (state.incoming.encoding !== "utf-8" && state.incoming.encoding !== "utf-8-sig") {
           issues.push({ severity: "FIXED", row: null, field: "Encoding", message: `Converted ${state.incoming.encoding} to clean UTF-8.` });
         }
         if (delim !== ",") {
@@ -1374,24 +1399,47 @@
         ).join("");
       }
 
+      function parseExcelToCsv(buf) {
+        if (typeof XLSX === "undefined") {
+          throw new Error("Excel parser library failed to load. Please refresh the page or convert to CSV.");
+        }
+        const wb = XLSX.read(buf, { type: "array" });
+        const sheetName = wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+        const csvText = rows.map((r) => r.map((c) => escapeCsvCell(c)).join(",")).join("\n");
+        return { text: csvText, encoding: "xlsx", sheetName, sheetCount: wb.SheetNames.length };
+      }
+
       function attachFileZone(zone, input, metaEl, key) {
         const handleFile = async (file) => {
           if (!file) return;
-          if (/\.xlsx?$/i.test(file.name)) {
-            metaEl.textContent = `${file.name} — Excel (.xlsx) requires the $19 rescue (runs via Python engine).`;
+          try {
+            const buf = await file.arrayBuffer();
+            let parsed;
+            if (/\.xlsx?$/i.test(file.name)) {
+              parsed = parseExcelToCsv(buf);
+              const extra = parsed.sheetCount > 1 ? ` · sheet 1/${parsed.sheetCount}: "${parsed.sheetName}"` : ` · sheet: "${parsed.sheetName}"`;
+              metaEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB · Excel${extra})`;
+            } else {
+              parsed = decodeBytes(buf);
+              metaEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB · ${parsed.encoding})`;
+            }
+            state[key] = { name: file.name, text: parsed.text, encoding: parsed.encoding, sheetCount: parsed.sheetCount || 1, sheetName: parsed.sheetName || "" };
             metaEl.classList.add("loaded");
-            els.statusLine.innerHTML = `Excel file detected — <a href="https://whop.com/custos-tools/catalog-guard" target="_blank" rel="noopener">order full .xlsx repair on Whop ($19)</a>, then email your anonymized file to custos.quant@gmail.com.`;
-            return;
+            els.runBtn.disabled = !state.incoming;
+            if (state.incoming) {
+              runCatalogGuard();
+            } else {
+              els.statusLine.textContent = "Backup loaded — now upload your incoming CSV or Excel file in Step 1.";
+            }
+          } catch (err) {
+            metaEl.textContent = `Could not read ${file.name}: ${err.message}`;
+            metaEl.classList.remove("loaded");
+            els.statusLine.textContent = `Error reading file: ${err.message}`;
           }
-          const buf = await file.arrayBuffer();
-          const { text, encoding } = decodeBytes(buf);
-          state[key] = { name: file.name, text, encoding };
-          metaEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB · ${encoding})`;
-          metaEl.classList.add("loaded");
-          els.runBtn.disabled = !state.incoming;
-          els.statusLine.textContent = "Ready — click “Run check & repair”.";
         };
-        input.addEventListener("change", (e) => handleFile(e.target.files[0]));
+        input.addEventListener("change", (e) => { const f = e.target.files[0]; handleFile(f); e.target.value = ""; });
         zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("dragover"); });
         zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
         zone.addEventListener("drop", (e) => {
@@ -1418,6 +1466,7 @@
       });
 
       els.runBtn.addEventListener("click", runCatalogGuard);
+      els.maxRowsSelect.addEventListener("change", () => { if (state.incoming && state.report) runCatalogGuard(); });
 
       els.loadDemoBtn.addEventListener("click", () => {
         state.target = "shopify";
